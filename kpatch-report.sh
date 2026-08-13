@@ -129,7 +129,7 @@ fi;
 echo "List of kpatch-supported kernels and kpatches for ${strOs}:"
 
 
-for kernel in $(dnf repoquery kpatch-patch* 2>/dev/null | sed -E 's/(.*-[0-9].*[0-9])-[0-9]*:.*/\1/g ; s/\./_/g' | sort -u | sed -e 's/_/\./g ; s/kpatch-patch-//g' | sort -V);
+for kernel in $(dnf repoquery kpatch-patch* 2>/dev/null | grep -vE 'Updating|Not|Subscription' | sed -E 's/(.*-[0-9].*[0-9])-[0-9]*:.*/\1/g ; s/\./_/g' | sort -u | sed -e 's/_/\./g ; s/kpatch-patch-//g' | sort -V);
 do
   if [[ ! "${kernel}" =~ "-[0-9]+$" ]]; then
       kernel="${kernel}-"
