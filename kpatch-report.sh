@@ -60,14 +60,16 @@ exit 0;
 case $1 in
   -c | --confluence ) optConfluence=1
   ;;
-  -x | --exclude ) shift;
-    dtExclude="${1}"
+  -m | --mediawiki ) optMediaWiki=1
   ;;
   -o | --output ) shift;
     fileOutput="${1}"
   ;;
   -h | --help )
     fnHelp;
+  ;;
+  -x | --exclude ) shift;
+    dtExclude="${1}"
   ;;
   -D | --debug )  fnDebug
   ;;
@@ -79,6 +81,50 @@ then
   exec > >(tee "${fileOutput}");
 fi;
 
+#_# {| class="wikitable"
+#_# ! Heading 1 !! Heading 2 !! Heading 3
+#_# |-
+#_# | Row1Column1 || Row1Column2 || Row1Column3
+#_# |-
+#_# | Row2Column1 || Row2Column2 || Row2Column3
+#_# |}
+
+
+if [[ ${optMediaWiki} -eq 1 ]];
+then
+  if [[ ${optConfluence} -eq 1 ]];
+  then
+    echo "ERROR: --confluence and --mediawiki are mutually-exclusive options.";
+    exit 1;
+  else
+    fmtOpenTable="{|\n";
+    fmtOpenHeading="! ";
+    fmtHeadingCell=" | ";
+    fmtOpenRow="|-\n| ";
+    fmtCellSeparator=" || ";
+    fmtCloseTable="|}";
+  fi;
+fi;
+
+#_# || Heading 1 || Heading 2 || Heading 3 ||
+#_# | Row1Column1 | Row1Column2 | Row1Column3 |
+#_# | Row2Column1 | Row2Column2 | Row2Column3 |
+
+if [[ ${optConfluence} -eq 1 ]];
+then
+  if [[ ${optMediaWiki} -eq 1 ]];
+  then
+    echo "ERROR: --confluence and --mediawiki are mutually-exclusive options.";
+    exit 1;
+  else
+    fmtOpenHeading="|| ";
+    fmtHeadingCell=" !! ";
+    fmtCloseHeading=" ||";
+    fmtOpenRow="| ";
+    fmtCellSeparator=" | ";
+    fmtCloseRow=" |";
+  fi;
+fi;
 
 echo "List of kpatch-supported kernels and kpatches for ${strOs}:"
 
@@ -88,16 +134,16 @@ do
   if [[ ! "${kernel}" =~ "-[0-9]+$" ]]; then
       kernel="${kernel}-"
   fi
-  echo -e "\n--- Kpatches for Kernel version ${kernel%-} ---";
+  echo -e "${fmtOpenTable}${fmtOpenHeading}--- Kpatches for Kernel version ${kernel%-} ---${fmtCloseHeading}";
   $dbgEcho -e "\t\t(querying for kpatch-patch-${kernel//./_}* )" ;
   for kpatch in $(dnf repoquery kpatch-patch-${kernel//./_}* 2>/dev/null | grep kpatch);
   do
     $dbgEcho -e "\n1" ;
-    echo -en "${kpatch},$(dnf repoquery --queryformat $'%{name}:%{version},%{buildtime}' ${kpatch} 2>/dev/null | sed '/.*Subscription/d; s/[0-9][0-9]:[0-9][0-9]//')";
+    echo -en "${fmtOpenRow}${kpatch}${fmtCellSeparator}$(dnf repoquery --queryformat $'%{name}:%{version}fmtCellSeparator%{buildtime}' ${kpatch} 2>/dev/null | sed "s@fmtCellSeparator@${fmtCellSeparator}@; /.*Subscription/d; s/[0-9][0-9]:[0-9][0-9]//")";
     $dbgEcho -e "\n2" ;
-    echo -en "$(dnf repoquery --changelog "${kpatch}" 2>/dev/null | grep -o -E "CVE-[0-9]{4}-[0-9]+" | sort -u | tr '\n' ';')";
-  echo;
+    echo -e "${fmtCellSeparator}$(dnf repoquery --changelog "${kpatch}" 2>/dev/null | grep -o -E "CVE-[0-9]{4}-[0-9]+" | sort -u | tr '\n' ';')${fmtCloseRow}";
   done;
+  echo -e "${fmtCloseTable}"
 done
 
 if [ ! -z "${fileOutput}" ];
