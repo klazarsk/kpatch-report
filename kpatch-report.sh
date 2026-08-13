@@ -136,7 +136,7 @@ do
   fi
   echo -e "${fmtOpenTable}${fmtOpenHeading}Kpatches for Kernel version ${kernel%-}${fmtCloseHeading}";
   $dbgEcho -e "\t\t(querying for kpatch-patch-${kernel//./_}* )" ;
-  for kpatch in $(dnf repoquery kpatch-patch-${kernel//./_}* 2>/dev/null | grep -v Updating | grep kpatch);
+  for kpatch in $(dnf repoquery kpatch-patch-${kernel//./_}* 2>/dev/null | grep -vE 'Updating|Not|Subscription' | grep kpatch);
   do
     $dbgEcho -e "\n1" ;
     echo -en "${fmtOpenRow}${kpatch}${fmtCellSeparator}$(dnf repoquery --queryformat $'%{name}:%{version}fmtCellSeparator%{buildtime}' ${kpatch} 2>/dev/null | sed "s@fmtCellSeparator@${fmtCellSeparator}@; /.*Subscription/d; s/[0-9][0-9]:[0-9][0-9]//")";
