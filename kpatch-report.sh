@@ -7,8 +7,11 @@
 
 unset optWiki;
 dbgEcho="true"
+rexIso9660="^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
 strOs="$(sed -n '/^NAME=/ { s/^NAME="\(.*\)"/\1/; s/^NAME=\(.*\)/\1/; h; }; /^VERSION_ID=/ { s/^VERSION_ID="\(.*\)"/\1/; s/^VERSION_ID=\(.*\)/\1/; G; s/\(.*\)\n\(.*\)/\2 \1/p; }' /etc/os-release)"
 #strOs="$(sed -n '/^NAME=/ { s/^NAME="\(.*\)"/\1/; h; }; /^VERSION_ID=/ { s/^VERSION_ID="\(.*\)"/\1/; G; s/\(.*\)\n\(.*\)/\2 \1/p; }' /etc/os-release)"
+cmdLine="${0} ${@}";
+
 
 fileOutput="${strOs// /_}.txt"
 #########################
@@ -29,8 +32,18 @@ fnDebug()
 }
 
 fnHelp() {
-cat > /dev/stdout <<-EOF
-kpatch-report.sh
+
+if [ ! -z "${strError}" ] ;
+then
+  echo -e "${otagRed}${strError}${ctag}\n";
+  echo -e "${otagBold}Command line:${ctag} ${cmdLine}";
+  read -n 1 -s -r -p "Press any key to continue...";
+fi;
+
+echo -e "
+
+${otagBold}kpatch-report help${ctag}
+
 
 This utility is designed to query the repository for all kpatches, and identify the kernels they support. 
 
@@ -40,40 +53,70 @@ Usage:
 
 kpatch-report.sh --output [filename]
 
- -o [filename], --output [filename]
-                Direct the output to the specified filename 
+\t${otagBold}-o [filename], --output [filename]${ctag}
+\t\tDirect the output to the specified filename
 
- -w, --wiki
-                Generate tables in Confluence wiki markup format.
+\t-c, --confluence
+\t\tGenerate tables in Confluence wiki markup format.
 
- -d, --debug
-                Generate some debug output
+\t-d, --debug
+\t\tGenerate some debug output
 
- -h, --help
-                Display this screen
-EOF
+\t-h, --help
+\t\t Display this screen
+"
 exit 0;
 }
 
 
+###############################
+# Since user gave us stuff to do, let's process arguments. Party on!
+while [ "${1}" != "" ] ;
+do
+  case $1 in
+    -D | --debug )  fnDebug;
+    ;;    -c | --confluence ) optConfluence=1;
+      $dbgEcho "confluencing...";
+    ;;
+    -e | --expandmacro ) optExpand=1;
+      $dbgEcho "expanding...";
+    ;;
+    -i | --ignoreolder ) shift;
+      dtIgnoreOlder="${1}";
+      if ! [[ "${dtIgnoreOlder}" =~ ${rexIso9660} ]];
+      then
+        strError="--expireolder error: ${dtIgnoreOlder} is not in the correct YYYY-MM-DD format.";
+        fnHelp;
+      fi
+      # 2. Check if it is a real, valid date (e.g., Feb 31 is invalid)
+      # Use 'date -d' and check its exit status. Redirect output to /dev/null
+      if ! date -d ${dtIgnoreOlder} >/dev/null 2>&1;
+      then
+        strError="--expireolder error: ${dtIgnoreOlder} is an ISO9660-format date string but an invalid date value (e.g., Feb 31).";
+        fnHelp;
+      fi
 
-case $1 in
-  -c | --confluence ) optConfluence=1
-  ;;
-  -m | --mediawiki ) optMediaWiki=1
-  ;;
-  -o | --output ) shift;
-    fileOutput="${1}"
-  ;;
-  -h | --help )
-    fnHelp;
-  ;;
-  -x | --exclude ) shift;
-    dtExclude="${1}"
-  ;;
-  -D | --debug )  fnDebug
-  ;;
-esac ;
+      if [[ "${dtIgnoreOlder}" -lt "${dtEpoch}" ]];
+      then
+        strError="--expireolder error:  ${dtIgnoreOlder} is before the Unix epoch (1970-01-01)."
+        fnHelp;
+      fi
+    ;;
+    -m | --mediawiki ) optMediaWiki=1;
+      echo "mediawikiing..."
+    ;;
+    -o | --output ) shift;
+      fileOutput="${1}";
+    ;;
+    -x | --exclude ) shift;
+      dtExclude="${1}";
+    ;;
+    -h | --help )
+      fnHelp;
+    ;;
+  esac;
+shift;
+done;
 
 if [ ! -z "${fileOutput}" ];
 then
@@ -81,6 +124,7 @@ then
   exec > >(tee "${fileOutput}");
 fi;
 
+#_# MediaWiki (Wikipedia) table markdown example for reference
 #_# {| class="wikitable"
 #_# ! Heading 1 !! Heading 2 !! Heading 3
 #_# |-
@@ -94,57 +138,89 @@ if [[ ${optMediaWiki} -eq 1 ]];
 then
   if [[ ${optConfluence} -eq 1 ]];
   then
-    echo "ERROR: --confluence and --mediawiki are mutually-exclusive options.";
+    echo "ERROR: --confluence and --mediawiki are mutually-exclusive options." >&2;
     exit 1;
   else
-    fmtOpenTable="{|\n";
+    fmtOpenTable="{expand: Kpatches for kernel version ${kernel%-}}\n{|\n";
     fmtOpenHeading="! ";
     fmtHeadingCell=" | ";
     fmtOpenRow="|-\n| ";
     fmtCellSeparator=" || ";
-    fmtCloseTable="|}";
+    fmtCloseTable="|}\n{expand}";
+  fi;
+  if [[ ${optExpand} -eq 1 ]];
+  then
+    echo "ERROR: --expand can only be used with the --confluence option." >&2;
+    exit 1;
   fi;
 fi;
 
+#_# Confluence table markdown example for reference (including the expand-twisty macro feature)
+#_# {expand: Twisty Title Text  }
 #_# || Heading 1 || Heading 2 || Heading 3 ||
 #_# | Row1Column1 | Row1Column2 | Row1Column3 |
 #_# | Row2Column1 | Row2Column2 | Row2Column3 |
+#_# {expand}
 
 if [[ ${optConfluence} -eq 1 ]];
 then
   if [[ ${optMediaWiki} -eq 1 ]];
   then
-    echo "ERROR: --confluence and --mediawiki are mutually-exclusive options.";
+    echo "ERROR: --confluence and --mediawiki are mutually-exclusive options." >&2;
     exit 1;
   else
+    if [[ ${optExpand} -eq 1 ]];
+    then
+      fmtOpenTable="{expand: Kpatches for kernel version ${kernel%-}}\n";
+      fmtCloseTable="{expand}";
+    else
+      fmtOpenTable="";
+      fmtCloseTable="";
+    fi;
+    fmtHeading2="## "
     fmtOpenHeading="|| ";
-    fmtHeadingCell=" !! ";
-    fmtCloseHeading=" ||";
+    fmtHeadingCell=" || ";
+    fmtCloseHeading=" || || || ||";
     fmtOpenRow="| ";
     fmtCellSeparator=" | ";
     fmtCloseRow=" |";
   fi;
 fi;
 
-echo "List of kpatch-supported kernels and kpatches for ${strOs}:"
+echo "List of kpatch-supported kernels and kpatches for ${strOs}:";
 
 
 for kernel in $(dnf repoquery kpatch-patch* 2>/dev/null | grep -vE 'Updating|Not|Subscription' | sed -E 's/(.*-[0-9].*[0-9])-[0-9]*:.*/\1/g ; s/\./_/g' | sort -u | sed -e 's/_/\./g ; s/kpatch-patch-//g' | sort -V);
 do
-  if [[ ! "${kernel}" =~ "-[0-9]+$" ]]; then
-      kernel="${kernel}-"
-  fi
-  echo -e "${fmtOpenTable}${fmtOpenHeading}Kpatches for Kernel version ${kernel%-}${fmtCloseHeading}";
+  if [[ ! "${kernel}" =~ "-[0-9]+$" ]];
+  then
+      kernel="${kernel}-";
+  fi;
+  strRowHeading="${fmtOpenTable}${fmtOpenHeading}Kpatches for Kernel version ${kernel%-}${fmtCloseHeading}";
   $dbgEcho -e "\t\t(querying for kpatch-patch-${kernel//./_}* )" ;
+  strRowTitles="${fmtOpenHeading}Package Name${fmtHeadingCell}Version${fmtHeadingCell}Build Date${fmtHeadingCell}Advisories${fmtCloseHeading}";
   for kpatch in $(dnf repoquery kpatch-patch-${kernel//./_}* 2>/dev/null | grep -vE 'Updating|Not|Subscription' | grep kpatch);
   do
-    $dbgEcho -e "\n1" ;
-    echo -en "${fmtOpenRow}${kpatch}${fmtCellSeparator}$(dnf repoquery --queryformat $'%{name}:%{version}fmtCellSeparator%{buildtime}' ${kpatch} 2>/dev/null | sed "s@fmtCellSeparator@${fmtCellSeparator}@; /.*Subscription/d; s/[0-9][0-9]:[0-9][0-9]//")";
-    $dbgEcho -e "\n2" ;
-    echo -e "${fmtCellSeparator}$(dnf repoquery --changelog "${kpatch}" 2>/dev/null | grep -o -E "CVE-[0-9]{4}-[0-9]+" | sort -u | tr '\n' ';')${fmtCloseRow}";
+    $dbgEcho -e "\nLine ${LINENO}: getting ${kpatch}..." >&2 ;
+    strRow="${fmtOpenRow}${kpatch}${fmtCellSeparator}$(dnf repoquery --queryformat $'%{name}:%{version}fmtCellSeparator%{buildtime}' ${kpatch} 2>/dev/null | sed "s@fmtCellSeparator@${fmtCellSeparator}@; /.*Subscription/d; s/ [0-9][0-9]:[0-9][0-9]//")";
+    $dbgEcho -e "\nLine ${LINENO}: getting the build date for ${kpatch}..." >&2;
+    dtBuild="$(echo "${strRow}" | grep -oP "[0-9]{4}-[0-9]{2}-[0-9]{2}")"
+    if [[ $(date -d "${dtBuild}" +%s) -gt "$(date -d "${dtIgnoreOlder}" +%s)"  ]];
+    then
+      strRow+="${fmtCellSeparator}$(dnf repoquery --changelog "${kpatch}" 2>/dev/null | grep -o -E "CVE-[0-9]{4}-[0-9]+" | sort -u | tr '\n' ';' | sed -E 's/;\s*$//; s/;/, /g')${fmtCloseRow}";
+      arrRows+=("${strRow}\n");
+    fi;
   done;
-  echo -e "${fmtCloseTable}"
-done
+  $dbgEcho "#arrRows = ${#arrRows[@]}" >2;
+  if [[ "${#arrRows[@]}" -gt 0 ]];
+  then
+    echo -e "${strRowHeading}";
+    echo -e "${strRowTitles}";
+    printf "%b" "${arrRows[@]}";
+    echo -e "${fmtCloseTable}";
+  fi;
+  unset arrRows;
+done;
 
 if [ ! -z "${fileOutput}" ];
 then
@@ -152,11 +228,8 @@ then
 fi;
 
 
-if [[ ${optConfluence} -eq 1 ]];
+if [[ ${optExpand} -eq 1 ]];
 then
-  sed -i -Ee 's/[ ]?---[ ]?/||/g; s/^(k)/|\1/g; s/([0-9]{4}-[0-9]{2}-[0-9]{2}) /\1|/g ; s/,/|/g; s/([0-9])\s*$/\1|/g; s/;$/|/g; s/;/, /g; s/(, ) / /g' "${fileOutput}";
-else
-  exit;
-fi
-
-
+  sed -i -Ee '/Package|kpatch-patch/! s/^(\|{2})(.*)(\|{2})$/{expand:\2}\n\1\2\3/g' "${fileOutput}" ;
+  sed -i -zEe 's/\|\n\n/|\n{expand}\n\n/g' "${fileOutput}" ;
+fi;
