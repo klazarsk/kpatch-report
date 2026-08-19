@@ -4,6 +4,16 @@
 # Red Hat, LLC
 # Author: Kimberly Lazarski klazarsk@redhat.com
 #
+#CHANGELOG:
+# 2026-08-18:
+# Added REST API calls to pull release date
+# * Fleshed out help screen
+# * Added formatting to help screen
+# Improved confluence formatting (still not quite right - Heading2 still requires manual update in confluence)
+# Filtered out kernels which only have 0-[01] kpatch-patch "placeholder" releases
+# Fixed bug where report generated no output when no "--ignoreolder" was specified
+# * Removed remainder of original expand-twisty macro markup code (was resulting in nested expand macros,
+#
 
 unset optWiki;
 dbgEcho="true"
@@ -27,7 +37,8 @@ otagRed='\e[0;31m';
 otagRevRed='\e[0;101m';
 otagUline="\e[4m";
 otagItal="\e[3m";
-fmtHeading2="## "
+fmtHeading1="\nh1. "
+fmtHeading2="\nh2. "
 #
 #########################
 #
@@ -80,8 +91,6 @@ echo -e "
 ${otagBold}kpatch-report help${ctag}
 
 This utility is designed to query the repository for all kpatches, and identify the kernels they support. 
-
-WARNING: This utility does not break out all of the individual kernel versions; that will be fixed later. 
 
 Usage: 
 
@@ -247,7 +256,7 @@ do
   fi;
   strRowHeading="${fmtOpenTable}Kpatches for kernel version ${kernel%-}${fmtOpenTableTail}${fmtOpenHeading}Kpatches for Kernel version ${kernel%-}${fmtCloseHeading}";
   $dbgEcho -e "\t\t(querying for kpatch-patch-${kernel//./_}* )" ;
-  strRowTitles="${fmtOpenHeading}Package Name${fmtHeadingCell}Version${fmtHeadingCell}Build Date${fmtHeadingCell}Release Date${fmtHeadingCell}Advisories${fmtCloseHeading}";
+  strRowTitles="${fmtOpenHeading}Package Name${fmtHeadingCell}Version${fmtHeadingCell}Build Date${fmtHeadingCell}Release Date${fmtHeadingCell}Advisories${fmtHeadingCell% }";
   for kpatch in $(dnf repoquery kpatch-patch-${kernel//./_}* 2>/dev/null | grep -vE 'Updating|Not|Subscription' | grep kpatch);
   do
     $dbgEcho kpatch=${kpatch};
