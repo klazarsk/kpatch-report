@@ -9,6 +9,7 @@ unset optWiki;
 dbgEcho="true"
 rexIso9660="^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
 cmdLine="${0} ${@}";
+dtEpoch=$(date -d "1970-01-01" +%s)
 
 #########################
 #
@@ -134,7 +135,7 @@ do
     ;;
     -i | --ignoreolder ) shift;
       dtIgnoreOlder="${1}";
-      if ! [[ "${dtIgnoreOlder}" =~ ${rexIso9660} ]];
+      if [[ ! "${dtIgnoreOlder}" =~ [0-9]{4}-[0-9]{2}-[0-9]{2} ]];
       then
         strError="--expireolder error: ${dtIgnoreOlder} is not in the correct YYYY-MM-DD format.";
         fnHelp;
@@ -147,7 +148,7 @@ do
         fnHelp;
       fi;
 
-      if [[ "${dtIgnoreOlder}" -lt "${dtEpoch}" ]];
+      if [[ "$(date -d "${dtIgnoreOlder}" +%s)" -lt "${dtEpoch}" ]];
       then
         strError="--expireolder error:  ${dtIgnoreOlder} is before the Unix epoch (1970-01-01).";
         fnHelp;
@@ -188,12 +189,12 @@ then
     echo "ERROR: --confluence and --mediawiki are mutually-exclusive options." >&2;
     exit 1;
   else
-    fmtOpenTable="{expand: Kpatches for kernel version ${kernel%-}}\n{|\n";
+    fmtOpenTable="{|\n";
     fmtOpenHeading="! ";
     fmtHeadingCell=" | ";
     fmtOpenRow="|-\n| ";
     fmtCellSeparator=" || ";
-    fmtCloseTable="|}\n{expand}";
+    fmtCloseTable="|}\n";
   fi;
   if [[ ${optExpand} -eq 1 ]];
   then
@@ -218,10 +219,12 @@ then
   else
     if [[ ${optExpand} -eq 1 ]];
     then
-      fmtOpenTable="{expand: Kpatches for kernel version ${kernel%-}}\n";
+      fmtOpenTable="{expand: Kpatches for kernel version ";
+      fmtOpenTableTail="}\n"
       fmtCloseTable="{expand}";
     else
       fmtOpenTable="";
+      fmtOpenTableTail="";
       fmtCloseTable="";
     fi;
     fmtHeading2="## "
@@ -242,7 +245,7 @@ do
   then
       kernel="${kernel}-";
   fi;
-  strRowHeading="${fmtOpenTable}${fmtOpenHeading}Kpatches for Kernel version ${kernel%-}${fmtCloseHeading}";
+  strRowHeading="${fmtOpenTable}Kpatches for kernel version ${kernel%-}${fmtOpenTableTail}${fmtOpenHeading}Kpatches for Kernel version ${kernel%-}${fmtCloseHeading}";
   $dbgEcho -e "\t\t(querying for kpatch-patch-${kernel//./_}* )" ;
   strRowTitles="${fmtOpenHeading}Package Name${fmtHeadingCell}Version${fmtHeadingCell}Build Date${fmtHeadingCell}Release Date${fmtHeadingCell}Advisories${fmtCloseHeading}";
   for kpatch in $(dnf repoquery kpatch-patch-${kernel//./_}* 2>/dev/null | grep -vE 'Updating|Not|Subscription' | grep kpatch);
@@ -256,7 +259,7 @@ do
       dtBuild="$(echo "${strRow}" | grep -oP "[0-9]{4}-[0-9]{2}-[0-9]{2}")";
       if [[ $(date -d "${dtBuild}" +%s) -gt "$(date -d "${dtIgnoreOlder}" +%s)"  ]];
       then
-        ${dbgEcho} -e "\nLine ${LINENO}: getting the release date for ${kpatch}..." >&2;
+        $dbgEcho -e "\nLine ${LINENO}: getting the release date for ${kpatch}..." >&2;
         strRow+="${fmtCellSeparator}$(fnGetKpatchReleaseDate)";
         strRow+="${fmtCellSeparator}$(dnf repoquery --changelog "${kpatch}" 2>/dev/null | grep -o -E "CVE-[0-9]{4}-[0-9]+" | sort -u | tr '\n' ';' | sed -E 's/;\s*$//; s/;/, /g')${fmtCloseRow}";
         arrRows+=("${strRow}\n");
@@ -277,13 +280,6 @@ done;
 if [ ! -z "${fileOutput}" ];
 then
   1>&3 3>&- ;
-fi;
-
-
-if [[ ${optExpand} -eq 1 ]];
-then
-  sed -i -Ee '/Package|kpatch-patch/! s/^(\|{2})(.*)(\|{2})$/{expand:\2}\n\1\2\3/g' "${fileOutput}" ;
-  sed -i -zEe 's/\|\n\n/|\n{expand}\n\n/g' "${fileOutput}" ;
 fi;
 
 exit 0;
